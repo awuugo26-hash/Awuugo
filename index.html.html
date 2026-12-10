@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Awuu.Go (uji)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--g:#0A7A12;--m:#FF0A78;--ink:#17261B;--bg:#FBF9F4;--ln:#ECE7DA;--mut:#5C665E}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:5}
+.logo{font-weight:800;font-size:18px}.logo b{color:var(--g)}
+.tabs{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.tab{border:1px solid var(--ln);background:#fff;border-radius:99px;padding:6px 12px;font-size:13px;cursor:pointer}.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+main{max-width:720px;margin:0 auto;padding:14px}
+.card{background:#fff;border:1px solid var(--ln);border-radius:16px;padding:14px;margin:0 0 12px}
+h2{font-size:18px;margin:4px 0 10px}h3{font-size:15px;margin:0 0 6px}
+button,.btn{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--g);color:#fff;font-weight:700;cursor:pointer}
+button.o{background:#fff;color:var(--ink);border:1.5px solid var(--ink)}button.r{background:var(--m)}button.s{padding:6px 10px;font-size:13px;border-radius:10px}
+button:disabled{opacity:.5}
+input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid #d6d0c0;border-radius:10px;background:#fff;margin:4px 0 8px}
+label{font-size:13px;color:var(--mut);display:block}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}.mut{color:var(--mut);font-size:13px}
+.pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700;background:#E3F4E5;color:#0A6B12}.pill.w{background:#FFE6F1;color:#B0004F}.pill.n{background:#EFEDE4;color:#444}
+.map{height:240px;border-radius:12px;border:1px solid var(--ln);margin:6px 0}
+.warn{border:2px solid var(--m);background:#FFE6F1;border-radius:14px;padding:12px;margin:8px 0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;z-index:99;max-width:90%;display:none}
+.stars button{background:#fff;color:#c9a100;border:1px solid var(--ln);padding:4px 8px}.stars button.on{background:#FFF3CF}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-bottom:1px solid var(--ln);text-align:left}
+</style></head><body>
+<header><div class="logo">Awuu<b>.Go</b> <span class="mut">uji</span></div><div class="tabs" id="tabs"></div></header>
+<main id="app"></main><div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ===== PENGATURAN (hanya URL & kunci PUBLIK; jangan pernah menaruh kunci secret di sini) ===== */
+var CFG = { URL: window.AWUUGO_URL || 'https://lrxnypzeauerlyeusblc.supabase.co', KEY: window.AWUUGO_KEY || (function(){try{return localStorage.getItem('awg_key')||''}catch(e){return ''}})(),
+  FOTO: window.AWUUGO_FOTO || (function(){try{return localStorage.getItem('awg_foto')||''}catch(e){return ''}})(), PUSAT: [-4.108, 102.559] };
+/* ===== alat kecil ===== */
+function el(t, a) { var e = document.createElement(t); a = a || {}; for (var k in a) { if (k === 'on') { for (var ev in a.on) e.addEventListener(ev, a.on[ev]); } else if (k === 'class') e.className = a[k]; else if (k === 'value') e.value = a[k]; else if (a[k] === false || a[k] == null) continue; else e.setAttribute(k, a[k] === true ? '' : a[k]); }
+  for (var i = 2; i < arguments.length; i++) { var c = arguments[i]; if (c == null || c === false) continue; if (Array.isArray(c)) c.forEach(function (x) { if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x))); }); else e.append(c.nodeType ? c : document.createTextNode(String(c))); } return e; }
+function rp(n) { return 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
+function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(function () { t.style.display = 'none'; }, 3500); }
+function tok(p) { try { return localStorage.getItem('awg_t_' + p) || ''; } catch (e) { return ''; } }
+function setTok(p, v) { try { if (v) localStorage.setItem('awg_t_' + p, v); else localStorage.removeItem('awg_t_' + p); } catch (e) {} }
+function dev() { try { var d = localStorage.getItem('awg_dev'); if (!d) { d = 'dev-' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('awg_dev', d); } return d; } catch (e) { return 'dev-sementara-' + Math.random(); } }
+var ST = { baru: 'Baru', cek_transfer: 'Menunggu cek transfer', cari_driver: 'Mencari driver', jemput: 'Driver menuju toko/jemput', antar: 'Sedang diantar', selesai: 'Selesai', batal: 'Dibatalkan', menunggu_bayar: 'Menunggu bayar' };
+async function api(aksi, d, peran) {
+  try {
+    var r = await fetch(CFG.URL + '/rest/v1/rpc/api', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.KEY }, body: JSON.stringify({ aksi: aksi, token: peran ? tok(peran) : null, d: d || {} }) });
+    var j = await r.json();
+    if (j && j.auth === false && peran) { setTok(peran, ''); S.me[peran] = null; render(); }
+    if (j && j.ok === false && j.error && !j.perlu_konfirmasi) toast(j.error);
+    return j;
+  } catch (e) { toast('Tidak bisa terhubung ke server.'); return { ok: false, error: 'jaringan' }; }
+}
+/* ===== peta (Leaflet bila tersedia) ===== */
+function petaPilih(box, awal, onPick) {
+  var lat = awal && awal[0], lng = awal && awal[1], inp = el('div', { class: 'row' });
+  if (!window.L) { var a = el('input', { placeholder: 'Lintang (mis. -4.108)', value: lat || '' }), b = el('input', { placeholder: 'Bujur (mis. 102.559)', value: lng || '' }); var f = function () { var x = parseFloat(a.value), y = parseFloat(b.value); if (isFinite(x) && isFinite(y)) onPick(x, y); }; a.oninput = f; b.oninput = f; box.append(el('div', { class: 'mut' }, 'Peta tidak termuat. Isi koordinat manual:'), a, b); return; }
+  var m = el('div', { class: 'map' }); box.append(m); var map = L.map(m).setView(lat ? [lat, lng] : CFG.PUSAT, lat ? 17 : 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  var mk = lat ? L.marker([lat, lng], { draggable: true }).addTo(map) : null;
+  function taruh(x, y) { if (!mk) { mk = L.marker([x, y], { draggable: true }).addTo(map); mk.on('dragend', function () { var p = mk.getLatLng(); onPick(p.lat, p.lng); }); } else mk.setLatLng([x, y]); onPick(x, y); }
+  if (mk) mk.on('dragend', function () { var p = mk.getLatLng(); onPick(p.lat, p.lng); });
+  map.on('click', function (e) { taruh(e.latlng.lat, e.latlng.lng); });
+  var gps = el('button', { class: 'o s', type: 'button', on: { click: function () { if (!navigator.geolocation) return toast('GPS tidak tersedia.'); navigator.geolocation.getCurrentPosition(function (p) { map.setView([p.coords.latitude, p.coords.longitude], 18); taruh(p.coords.latitude, p.coords.longitude); }, function () { toast('Izin lokasi ditolak.'); }, { enableHighAccuracy: true, timeout: 15000 }); } } }, 'Pakai lokasi saya');
+  box.append(gps, el('span', { class: 'mut' }, ' Ketuk peta atau geser pin ke titik yang tepat.'));
+  setTimeout(function () { map.invalidateSize(); }, 200);
+}
+function petaLihat(box, titik) {
+  if (!window.L) { box.append(el('div', { class: 'mut' }, 'Peta tidak termuat.')); return { set: function () {} }; }
+  var m = el('div', { class: 'map' }); box.append(m); var map = L.map(m).setView(CFG.PUSAT, 14); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  var ly = L.layerGroup().addTo(map);
+  return { set: function (t) { ly.clearLayers(); var pts = []; t.forEach(function (x) { if (x.lat == null || x.lng == null) return; pts.push([x.lat, x.lng]); L.circleMarker([x.lat, x.lng], { radius: 9, color: x.warna || '#0A7A12', fillOpacity: .8 }).addTo(ly).bindTooltip(x.label || ''); }); if (pts.length) map.fitBounds(pts, { maxZoom: 17, padding: [30, 30] }); } };
+}
+/* ===== keadaan ===== */
+var S = { role: 'pelanggan', me: {}, p: { tab: 'beranda', cart: {}, ber: null, toko: null, menu: null, quote: null, antar: null, jemput: null, layanan: 'food', lacak: null }, timers: [] };
+function clearTimers() { S.timers.forEach(clearInterval); S.timers = []; }
+function render() { clearTimers(); var tabs = document.getElementById('tabs'); tabs.replaceChildren(); [['pelanggan', 'Pelanggan'], ['driver', 'Driver'], ['toko', 'Toko'], ['admin', 'Admin']].forEach(function (r) { tabs.append(el('button', { class: 'tab' + (S.role === r[0] ? ' on' : ''), on: { click: function () { S.role = r[0]; render(); } } }, r[1])); });
+  var app = document.getElementById('app'); app.replaceChildren(); ({ pelanggan: vPel, driver: vDrv, toko: vToko, admin: vAdm })[S.role](app); }
+async function saya(peran) { if (!tok(peran)) return null; var r = await api('saya', {}, peran); if (r && r.ok) S.me[peran] = r; return S.me[peran] || null; }
+function formLogin(box, peran, judul) {
+  var id = el('input', { placeholder: peran === 'admin' ? 'ID admin (mis. A01)' : 'Nomor WhatsApp atau ID', autocomplete: 'username', inputmode: 'text' }), pin = el('input', { placeholder: 'PIN (4-8 angka)', type: 'password', inputmode: 'numeric', maxlength: 8, autocomplete: 'current-password' }), msg = el('div', { class: 'mut' }, 'Setelah masuk, perangkat ini akan diingat.');
+  var go = el('button', { on: { click: async function () { go.disabled = true; var r = await api('login', { peran: peran, ident: id.value, pin: pin.value, perangkat: navigator.userAgent.slice(0, 60) }); go.disabled = false; if (r.ok) { setTok(peran, r.token); S.me[peran] = null; render(); } } } }, 'Masuk');
+  pin.addEventListener('keydown', function (e) { if (e.key === 'Enter') go.click(); });
+  box.append(el('div', { class: 'card' }, el('h2', {}, judul), el('label', {}, 'Nomor / ID'), id, el('label', {}, 'PIN'), pin, go, msg));
+}
+function keluarBtn(peran) { return el('button', { class: 'o s', on: { click: async function () { await api('keluar', {}, peran); setTok(peran, ''); S.me[peran] = null; render(); } } }, 'Keluar'); }
+function bintang(set) { var v = 0, w = el('span', { class: 'stars' }); var bs = [1, 2, 3, 4, 5].map(function (n) { return el('button', { type: 'button', on: { click: function () { v = n; set(n); bs.forEach(function (b, i) { b.className = i < n ? 'on' : ''; }); } } }, '★'); }); w.append.apply(w, bs); return w; }
+
+/* ===================== PELANGGAN ===================== */
+async function vPel(app) {
+  var P = S.p;
+  if (!tok('pelanggan')) {
+    var n = el('input', { placeholder: 'Nama Anda' }), w = el('input', { placeholder: 'Nomor WhatsApp (08...)', inputmode: 'tel' });
+    app.append(el('div', { class: 'card' }, el('h2', {}, 'Selamat datang di Awuu.Go'), el('label', {}, 'Nama'), n, el('label', {}, 'WhatsApp'), w,
+      el('button', { on: { click: async function () { var r = await api('masuk_pelanggan', { nama: n.value, wa: w.value, dev: dev() }); if (r.ok) { setTok('pelanggan', r.token); S.me.pelanggan = r; render(); } } } }, 'Mulai'))); 
+    return; }
+  var me = S.me.pelanggan || await saya('pelanggan'); if (!me) return render();
+  var nav = el('div', { class: 'row', style: 'margin-bottom:10px' }); [['beranda', 'Beranda'], ['pesan', 'Pesan'], ['pesanan', 'Pesanan saya']].forEach(function (t) { nav.append(el('button', { class: 'tab' + (P.tab === t[0] ? ' on' : ''), on: { click: function () { P.tab = t[0]; P.lacak = null; render(); } } }, t[1])); });
+  nav.append(el('span', { class: 'sp' }), el('span', { class: 'mut' }, me.nama + ' · ' + (me.poin || 0) + ' poin · ' + (me.level || 'Baru')), keluarBtn('pelanggan')); app.append(nav);
+  if (!P.ber) { var b = await api('beranda'); if (b.ok) P.ber = b; else return; }
+  if (P.lacak) return pelLacak(app);
+  if (P.tab === 'beranda') pelBeranda(app); else if (P.tab === 'pesan') pelPesan(app); else await pelPesanan(app);
+}
+function jmlKeranjang() { var n = 0; for (var t in S.p.cart) for (var m in S.p.cart[t]) n += S.p.cart[t][m].q; return n; }
+function pelBeranda(app) {
+  var P = S.p, B = P.ber;
+  if (B.baru_pesan && B.baru_pesan.length) { var tk = el('div', { class: 'card' }); var i = 0; var tick = function () { var x = B.baru_pesan[i++ % B.baru_pesan.length]; tk.replaceChildren(el('span', { class: 'pill' }, 'baru saja'), ' ', el('b', {}, x.nama), ' pesan di ', el('b', {}, x.toko)); }; tick(); S.timers.push(setInterval(tick, 4000)); app.append(tk); }
+  if (B.promo.length) app.append(el('div', { class: 'card' }, el('h3', {}, 'Promo'), B.promo.map(function (p) { return el('div', {}, el('span', { class: 'pill w' }, p.kode), ' ', p.nama, p.min_belanja > 0 ? ' (min ' + rp(p.min_belanja) + ')' : ''); })));
+  var svc = el('div', { class: 'row' }); [['food', 'Makan'], ['mart', 'Belanja'], ['ride', 'Motor'], ['car', 'Mobil'], ['send', 'Kirim']].forEach(function (s) { svc.append(el('button', { class: 'o s', on: { click: function () { P.layanan = s[0]; if (s[0] === 'food' || s[0] === 'mart') { P.filter = s[0]; render(); } else { P.tab = 'pesan'; P.toko = null; render(); } } } }, s[1])); }); app.append(el('div', { class: 'card' }, svc));
+  if (P.toko) return pelMenu(app);
+  var list = B.toko.filter(function (t) { return !P.filter || (t.layanan || 'food').indexOf(P.filter) >= 0; });
+  list.forEach(function (t) { app.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('div', { class: 'sp' }, el('h3', {}, t.nama), el('div', { class: 'mut' }, (t.kategori || '') + (t.desa ? ' · ' + t.desa : '') + (t.rating ? ' · ★ ' + t.rating + ' (' + t.ulasan + ')' : ''))), t.buka ? el('span', { class: 'pill' }, 'Buka') : el('span', { class: 'pill n' }, 'Tutup'),
+    el('button', { class: 's', disabled: !t.buka, on: { click: async function () { P.toko = t; P.menu = null; render(); } } }, 'Lihat menu')))); });
+}
+async function pelMenu(app) {
+  var P = S.p, t = P.toko; if (!P.menu) { var r = await api('menu', { toko_id: t.id }); P.menu = r.menu || []; }
+  app.append(el('div', { class: 'row' }, el('button', { class: 'o s', on: { click: function () { P.toko = null; render(); } } }, '← Kembali'), el('h2', { class: 'sp' }, t.nama)));
+  var cart = P.cart[t.id] = P.cart[t.id] || {};
+  P.menu.filter(function (m) { return m.tersedia; }).forEach(function (m) { var q = (cart[m.id] || { q: 0 }).q, harga = m.harga_promo || m.harga; var qs = el('b', {}, q);
+    app.append(el('div', { class: 'card row' }, el('div', { class: 'sp' }, el('b', {}, m.nama), m.stiker ? ' ' : '', m.stiker ? el('span', { class: 'pill w' }, m.stiker) : '', el('div', { class: 'mut' }, m.harga_promo ? el('s', {}, rp(m.harga)) : '', ' ', rp(harga))),
+      el('button', { class: 'o s', on: { click: function () { var c = cart[m.id] = cart[m.id] || { q: 0 }; c.q = Math.max(0, c.q - 1); if (!c.q) delete cart[m.id]; qs.textContent = (cart[m.id] || { q: 0 }).q; } } }, '−'), qs,
+      el('button', { class: 's', on: { click: function () { var c = cart[m.id] = cart[m.id] || { q: 0 }; c.q = Math.min(50, c.q + 1); qs.textContent = c.q; } } }, '+'))); });
+  app.append(el('button', { on: { click: function () { P.tab = 'pesan'; P.toko = null; P.layanan = t.layanan && t.layanan.indexOf('food') < 0 ? 'mart' : 'food'; render(); } } }, 'Lanjut ke pemesanan'));
+}
+function itemKeranjang() { var it = []; for (var t in S.p.cart) for (var m in S.p.cart[t]) it.push({ menu_id: m, jumlah: S.p.cart[t][m].q }); return it; }
+function pelPesan(app) {
+  var P = S.p, shop = P.layanan === 'food' || P.layanan === 'mart', box = el('div', { class: 'card' });
+  var lay = el('select', { on: { change: function () { P.layanan = lay.value; P.quote = null; render(); } } }); [['food', 'Makan'], ['mart', 'Belanja'], ['ride', 'Antar jemput motor'], ['car', 'Antar jemput mobil'], ['send', 'Kirim barang']].forEach(function (o) { lay.append(el('option', { value: o[0] }, o[1])); }); lay.value = P.layanan;
+  box.append(el('h2', {}, 'Pemesanan'), el('label', {}, 'Layanan'), lay);
+  if (shop) { var n = jmlKeranjang(); box.append(el('div', { class: n ? '' : 'mut' }, n ? n + ' item di keranjang (harga dihitung server).' : 'Keranjang kosong. Pilih toko di Beranda dulu.')); }
+  else { box.append(el('h3', {}, 'Titik jemput')); var jt = el('input', { placeholder: 'Alamat/patokan jemput', value: P.jt || '', on: { input: function () { P.jt = this.value; } } }); box.append(jt); var jb = el('div'); box.append(jb); petaPilih(jb, P.jemput, function (a, b) { P.jemput = [a, b]; P.quote = null; }); }
+  box.append(el('h3', {}, 'Titik antar / tujuan'));
+  var at = el('input', { placeholder: 'Alamat + patokan (mis. rumah cat hijau dekat masjid)', value: P.at || '', on: { input: function () { P.at = this.value; } } }); box.append(at); var ab = el('div'); box.append(ab); petaPilih(ab, P.antar, function (a, b) { P.antar = [a, b]; P.quote = null; });
+  if (P.layanan === 'send') box.append(el('label', {}, 'Barang yang dikirim'), el('input', { value: P.detail || '', on: { input: function () { P.detail = this.value; } } }));
+  var kode = el('input', { placeholder: 'Kode promo (opsional)', value: P.kode || '', on: { input: function () { P.kode = this.value; P.quote = null; } } }), bayar = el('select', { on: { change: function () { P.bayar = bayar.value; } } }, el('option', { value: 'tunai' }, 'Tunai ke driver'), el('option', { value: 'transfer' }, 'Transfer')); bayar.value = P.bayar || 'tunai';
+  box.append(el('label', {}, 'Kode promo'), kode, el('label', {}, 'Pembayaran'), bayar);
+  var qb = el('div'); 
+  function payload() { var d = { layanan: P.layanan, antar: { teks: P.at, lat: P.antar && P.antar[0], lng: P.antar && P.antar[1] }, kode_promo: P.kode || '', metode_bayar: P.bayar || 'tunai', detail: P.detail || '', catatan: '' };
+    if (shop) d.item = itemKeranjang(); else d.jemput = { teks: P.jt, lat: P.jemput && P.jemput[0], lng: P.jemput && P.jemput[1] }; return d; }
+  function tampil(q) { qb.replaceChildren(); if (!q || !q.ok) return; qb.append(el('div', { class: 'card' }, el('div', {}, 'Jarak ± ', q.km, ' km'), el('div', {}, 'Subtotal ', rp(q.subtotal)), el('div', {}, 'Ongkir ', rp(q.ongkir)), el('div', {}, 'Biaya layanan ', rp(q.fee)), q.potongan ? el('div', {}, 'Potongan −', rp(q.potongan)) : '', el('h3', {}, 'Total ', rp(q.total)),
+    q.peringatan_jarak ? el('div', { class: 'warn' }, el('b', {}, 'Jarak lebih dari ' + q.batas_km + ' km.'), ' Pesanan tetap bisa dibuat. Driver atau admin akan mengonfirmasi dulu sebelum berangkat, dan ongkir sudah dihitung sesuai jarak.') : '')); }
+  tampil(P.quote);
+  box.append(el('div', { class: 'row' }, el('button', { class: 'o', on: { click: async function () { var q = await api('hitung', payload(), 'pelanggan'); P.quote = q; tampil(q); } } }, 'Hitung total'),
+    el('button', { on: { click: async function () { var r = await api('pesan', payload(), 'pelanggan'); if (r.ok) { toast('Pesanan ' + r.id + ' dibuat.' + (r.metode_bayar === 'transfer' ? ' Transfer ' + rp(r.total) + ' (termasuk kode unik).' : '')); P.cart = {}; P.quote = null; P.tab = 'pesanan'; P.ber = null; render(); } } } }, 'Pesan sekarang')), qb);
+  app.append(box);
+}
+async function pelPesanan(app) {
+  var r = await api('pesanan_saya', {}, 'pelanggan'); if (!r.ok) return; if (!r.pesanan.length) app.append(el('div', { class: 'card mut' }, 'Belum ada pesanan.'));
+  r.pesanan.forEach(function (p) { var c = el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { class: 'sp' }, p.id), el('span', { class: 'pill' + (p.status === 'batal' ? ' w' : '') }, ST[p.status] || p.status)),
+    el('div', { class: 'mut' }, (p.item || []).map(function (i) { return i.jumlah + 'x ' + i.nama; }).join(', ') || p.detail || p.layanan), el('div', {}, rp(p.total + (p.kode_unik || 0)), p.peringatan_jarak ? ' · jarak jauh' : ''));
+    var act = el('div', { class: 'row' }); act.append(el('button', { class: 'o s', on: { click: function () { S.p.lacak = p; render(); } } }, 'Lacak'));
+    if (p.status === 'cek_transfer' || p.status === 'cari_driver') act.append(el('button', { class: 'o s', on: { click: async function () { if (confirm('Batalkan pesanan ini?')) { var x = await api('batal', { id: p.id }, 'pelanggan'); if (x.ok) render(); } } } }, 'Batalkan'));
+    if (p.status === 'selesai') { var bt = 0, bd = 0, kom = el('input', { placeholder: 'Komentar (opsional)' }); act.append(el('div', { style: 'width:100%' }, el('div', {}, 'Toko ', bintang(function (n) { bt = n; })), el('div', {}, 'Driver ', bintang(function (n) { bd = n; })), kom, el('button', { class: 's', on: { click: async function () { var x = await api('ulasan', { id: p.id, bintang_toko: bt, bintang_driver: bd, komentar: kom.value }, 'pelanggan'); if (x.ok) toast('Terima kasih atas ulasannya.'); } } }, 'Kirim ulasan'))); }
+    c.append(act); app.append(c); });
+}
+function pelLacak(app) {
+  var p = S.p.lacak, box = el('div', { class: 'card' }), info = el('div'); app.append(el('button', { class: 'o s', on: { click: function () { S.p.lacak = null; render(); } } }, '← Kembali'), box);
+  box.append(el('h2', {}, 'Lacak ' + p.id), info); var pv = petaLihat(box, []);
+  async function seg() { var r = await api('lacak', { token_lacak: p.token_lacak }); if (!r.ok) return; info.replaceChildren(el('span', { class: 'pill' }, ST[r.status] || r.status), el('div', {}, 'Total ', rp(r.total)), r.driver ? el('div', {}, 'Driver: ', r.driver.nama, ' · ', r.driver.plat || '', ' ', r.driver.kendaraan || '') : el('div', { class: 'mut' }, 'Driver belum ditentukan.'));
+    var t = [{ lat: r.antar_lat, lng: r.antar_lng, label: 'Tujuan', warna: '#FF0A78' }]; if (r.driver && r.driver.lat != null) t.push({ lat: r.driver.lat, lng: r.driver.lng, label: 'Driver', warna: '#0A7A12' }); pv.set(t); }
+  seg(); S.timers.push(setInterval(seg, 8000));
+}
+
+/* ===================== DRIVER ===================== */
+async function vDrv(app) {
+  if (!tok('driver')) return formLogin(app, 'driver', 'Masuk Driver');
+  var me = S.me.driver || await saya('driver'); if (!me) return render(); var D = S.d = S.d || { tab: 'antrian' };
+  var on = me.status !== 'offline';
+  app.append(el('div', { class: 'card row' }, el('b', { class: 'sp' }, me.nama), el('span', { class: 'pill' + (on ? '' : ' n') }, on ? 'Online' : 'Offline'),
+    el('button', { class: 's', on: { click: async function () { var r = await api('online', { online: !on }, 'driver'); if (r.ok) { S.me.driver = null; render(); } } } }, on ? 'Offline' : 'Online'), keluarBtn('driver')));
+  var nav = el('div', { class: 'row', style: 'margin-bottom:10px' }); [['antrian', 'Antrian'], ['aktif', 'Berjalan'], ['riwayat', 'Riwayat']].forEach(function (t) { nav.append(el('button', { class: 'tab' + (D.tab === t[0] ? ' on' : ''), on: { click: function () { D.tab = t[0]; render(); } } }, t[1])); }); app.append(nav);
+  if (on && navigator.geolocation && !S.gps) { S.gps = navigator.geolocation.watchPosition(function (p) { var n = Date.now(); if (n - (S.gpsT || 0) > 10000) { S.gpsT = n; api('lokasi', { lat: p.coords.latitude, lng: p.coords.longitude, akurasi: p.coords.accuracy }, 'driver'); } }, function () {}, { enableHighAccuracy: true }); }
+  if (!on && S.gps) { navigator.geolocation.clearWatch(S.gps); S.gps = null; }
+  var r = await api(D.tab, {}, 'driver'); if (!r.ok) return; if (r.offline) app.append(el('div', { class: 'card mut' }, 'Anda offline. Tekan Online untuk menerima pesanan.'));
+  if (D.tab === 'antrian') S.timers.push(setInterval(function () { if (!document.hidden && document.activeElement.tagName !== 'INPUT') render(); }, 15000));
+  (r.pesanan || []).forEach(function (p) { app.append(drvKartu(p, D.tab)); });
+  if (D.tab !== 'riwayat' && !(r.pesanan || []).length && !r.offline) app.append(el('div', { class: 'card mut' }, 'Belum ada pesanan.'));
+  var sos = el('button', { class: 'r', style: 'width:100%;padding:16px;font-size:17px', on: { click: async function () { if (confirm('Kirim SOS ke admin sekarang?')) { var x = await api('sos', {}, 'driver'); if (x.ok) toast(x.pesan); } } } }, 'SOS (darurat)'); app.append(sos);
+}
+function drvKartu(p, tab) {
+  var c = el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { class: 'sp' }, p.id), el('span', { class: 'pill' }, ST[p.status] || p.status)),
+    el('div', {}, 'Jemput: ', (p.toko || []).map(function (t) { return t.nama; }).join(', ') || p.jemput_teks || '-'), el('div', {}, 'Antar: ', p.antar_teks || '-', p.patokan ? ' (' + p.patokan + ')' : ''), el('div', { class: 'mut' }, p.jarak_km + ' km · ongkir ' + rp(p.ongkir) + ' · ' + (p.metode_bayar === 'tunai' ? 'tunai ' + rp(p.total) : 'transfer')),
+    (p.item || []).length ? el('div', { class: 'mut' }, p.item.map(function (i) { return i.jumlah + 'x ' + i.nama; }).join(', ')) : '', p.wa ? el('div', {}, p.nama, ' · ', el('a', { href: 'https://wa.me/' + p.wa, target: '_blank', rel: 'noopener' }, p.wa)) : '',
+    p.peringatan_jarak ? el('div', { class: 'warn' }, el('b', {}, 'Jarak jauh (' + p.jarak_km + ' km).'), ' Konfirmasi dulu sebelum mengambil.') : '');
+  if (p.antar_lat != null) { var pv = el('div'); c.append(pv); var m = petaLihat(pv, []); m.set([{ lat: p.antar_lat, lng: p.antar_lng, label: 'Antar', warna: '#FF0A78' }].concat(p.jemput_lat != null ? [{ lat: p.jemput_lat, lng: p.jemput_lng, label: 'Jemput' }] : [])); }
+  if (tab === 'antrian') c.append(el('button', { on: { click: async function () { var r = await api('terima', { id: p.id, setuju_jauh: false }, 'driver'); if (r.perlu_konfirmasi) { if (confirm('Jarak ' + r.jarak_km + ' km, lebih jauh dari batas. Tetap ambil?')) r = await api('terima', { id: p.id, setuju_jauh: true }, 'driver'); else return; } if (r.ok) { S.d.tab = 'aktif'; render(); } } } }, 'Ambil pesanan'));
+  if (tab === 'aktif') { var foto = el('input', { type: 'file', accept: 'image/*', capture: 'environment' }); var st = el('button', { on: { click: async function () { var url = ''; if (p.status === 'antar') { url = await uploadFoto(foto.files[0], p.id); if (!url) return; } var r = await api('status', { id: p.id, foto_url: url }, 'driver'); if (r.ok) render(); } } }, p.status === 'jemput' ? 'Sudah dijemput, mulai antar' : 'Selesai diantar');
+    if (p.status === 'antar') c.append(el('label', {}, 'Foto bukti antar'), foto); c.append(st); }
+  return c;
+}
+function kompres(file) { return new Promise(function (ok, no) { var im = new Image(), fr = new FileReader(); fr.onload = function () { im.onload = function () { var s = Math.min(1, 900 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * s; cv.height = im.height * s; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); ok(cv.toDataURL('image/jpeg', 0.7)); }; im.onerror = no; im.src = fr.result; }; fr.onerror = no; fr.readAsDataURL(file); }); }
+async function uploadFoto(file, oid) {
+  if (!file) { toast('Ambil foto bukti dulu.'); return ''; }
+  if (!CFG.FOTO) { toast('Mode uji: foto belum dikirim ke Drive (Apps Script belum diatur).'); return 'uji-tanpa-foto-' + oid; }
+  try { var data = await kompres(file); var r = await fetch(CFG.FOTO, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ a: 'foto', token: tok('driver'), order: oid, data: data }) }); var j = await r.json(); if (j.ok) return j.url; toast(j.error || 'Foto gagal dikirim.'); } catch (e) { toast('Foto gagal dikirim.'); } return '';
+}
+
+/* ===================== TOKO ===================== */
+async function vToko(app) {
+  if (!tok('toko')) return formLogin(app, 'toko', 'Masuk Mitra Toko');
+  var me = S.me.toko || await saya('toko'); if (!me) return render(); var T = S.t = S.t || { tab: 'pesanan' };
+  app.append(el('div', { class: 'card row' }, el('b', { class: 'sp' }, me.nama), el('span', { class: 'pill' + (me.buka ? '' : ' n') }, me.buka ? 'Buka' : 'Tutup'), el('button', { class: 's', on: { click: async function () { await api('buka', { buka: !me.buka_manual }, 'toko'); S.me.toko = null; render(); } } }, me.buka_manual ? 'Tutup sekarang' : 'Buka kembali'), keluarBtn('toko')));
+  var nav = el('div', { class: 'row', style: 'margin-bottom:10px' }); [['pesanan', 'Pesanan'], ['menu', 'Menu'], ['lokasi', 'Lokasi']].forEach(function (t) { nav.append(el('button', { class: 'tab' + (T.tab === t[0] ? ' on' : ''), on: { click: function () { T.tab = t[0]; render(); } } }, t[1])); }); app.append(nav);
+  if (T.tab === 'pesanan') { var r = await api('pesanan', {}, 'toko'); if (!r.ok) return; if (!r.pesanan.length) app.append(el('div', { class: 'card mut' }, 'Belum ada pesanan masuk.')); S.timers.push(setInterval(function () { if (document.activeElement.tagName !== 'INPUT') render(); }, 15000));
+    r.pesanan.forEach(function (p) { app.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { class: 'sp' }, p.id), el('span', { class: 'pill' }, ST[p.status] || p.status)), el('div', {}, (p.item || []).map(function (i) { return i.jumlah + 'x ' + i.nama + (i.catatan ? ' (' + i.catatan + ')' : ''); }).join(', ')), el('div', { class: 'mut' }, 'Pemesan: ' + p.nama), el('button', { class: 's', on: { click: async function () { var x = await api('siap', { id: p.id }, 'toko'); if (x.ok) toast('Ditandai siap.'); } } }, 'Pesanan siap'))); }); }
+  else if (T.tab === 'menu') { var m = await api('menu', {}, 'toko'); if (!m.ok) return; var f = el('div', { class: 'card' }, el('h3', {}, 'Tambah menu'), el('input', { id: 'mn', placeholder: 'Nama menu' }), el('input', { id: 'mh', placeholder: 'Harga', inputmode: 'numeric' }), el('button', { class: 's', on: { click: async function () { var x = await api('menu_simpan', { nama: document.getElementById('mn').value, harga: Number(document.getElementById('mh').value) }, 'toko'); if (x.ok) render(); } } }, 'Simpan')); app.append(f);
+    m.menu.forEach(function (x) { app.append(el('div', { class: 'card row' }, el('div', { class: 'sp' }, el('b', {}, x.nama), el('div', { class: 'mut' }, rp(x.harga))), el('button', { class: 'o s', on: { click: async function () { await api('menu_tersedia', { id: x.id, tersedia: !x.tersedia }, 'toko'); render(); } } }, x.tersedia ? 'Tersedia' : 'Habis'))); }); }
+  else { var pos = null, bx = el('div', { class: 'card' }, el('h2', {}, 'Titik lokasi toko'), el('div', { class: 'mut' }, me.terverifikasi ? 'Titik saat ini sudah diverifikasi admin.' : 'Titik belum diverifikasi.'), el('div', { class: 'mut' }, 'Berdirilah di depan toko lalu tekan "Pakai lokasi saya", atau geser pin. Admin akan memeriksa.')); var mb = el('div'); bx.append(mb); petaPilih(mb, me.lat ? [me.lat, me.lng] : null, function (a, b) { pos = [a, b]; });
+    bx.append(el('button', { on: { click: async function () { if (!pos) return toast('Pilih titik di peta dulu.'); var x = await api('lokasi', { lat: pos[0], lng: pos[1] }, 'toko'); if (x.ok) toast(x.pesan); } } }, 'Ajukan titik ini')); app.append(bx); }
+}
+
+/* ===================== ADMIN ===================== */
+async function vAdm(app) {
+  if (!tok('admin')) return formLogin(app, 'admin', 'Masuk Admin');
+  var me = S.me.admin || await saya('admin'); if (!me) return render(); var A = S.a = S.a || { tab: 'ringkas' };
+  app.append(el('div', { class: 'card row' }, el('b', { class: 'sp' }, me.nama + ' (' + me.id + ')'), keluarBtn('admin')));
+  var nav = el('div', { class: 'row', style: 'margin-bottom:10px' }); [['ringkas', 'Ringkas'], ['pesanan', 'Pesanan'], ['sos', 'SOS'], ['toko', 'Toko'], ['driver', 'Driver'], ['setoran', 'Setoran'], ['promo', 'Promo'], ['log', 'Log']].forEach(function (t) { nav.append(el('button', { class: 'tab' + (A.tab === t[0] ? ' on' : ''), on: { click: function () { A.tab = t[0]; render(); } } }, t[1])); }); app.append(nav);
+  var T = A.tab, r;
+  if (T === 'ringkas') { r = await api('ringkas', {}, 'admin'); if (!r.ok) return; var g = el('div', { class: 'row' }); [['cek_transfer', 'Cek transfer'], ['cari_driver', 'Cari driver'], ['berjalan', 'Berjalan'], ['selesai_hari_ini', 'Selesai hari ini'], ['sos_baru', 'SOS baru'], ['jarak_jauh', 'Jarak jauh'], ['lokasi_diajukan', 'Lokasi diajukan'], ['driver_online', 'Driver online']].forEach(function (k) { g.append(el('div', { class: 'card', style: 'min-width:140px;' + ((k[0] === 'sos_baru' || k[0] === 'jarak_jauh') && r[k[0]] > 0 ? 'border:2px solid #FF0A78' : '') }, el('div', { class: 'mut' }, k[1]), el('h2', {}, r[k[0]]))); }); app.append(g); S.timers.push(setInterval(function () { render(); }, 20000)); }
+  else if (T === 'pesanan') { r = await api('pesanan', { limit: 40 }, 'admin'); if (!r.ok) return; var dr = await api('driver_list', {}, 'admin'); var opt = (dr.driver || []).filter(function (d) { return d.aktif; });
+    r.pesanan.forEach(function (p) { var c = el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { class: 'sp' }, p.id + (p.uji ? ' (uji)' : '')), el('span', { class: 'pill' + (p.status === 'batal' ? ' w' : '') }, ST[p.status] || p.status)), el('div', { class: 'mut' }, p.nama + ' · ' + p.wa + ' · ' + rp(p.total + (p.kode_unik || 0)) + ' · ' + p.metode_bayar + ' · ' + p.jarak_km + ' km' + (p.peringatan_jarak ? ' · JARAK JAUH' : '')), el('div', { class: 'mut' }, (p.toko || []).map(function (t) { return t.nama; }).join(', ')));
+      var act = el('div', { class: 'row' }); if (p.status === 'cek_transfer') act.append(el('button', { class: 's', on: { click: async function () { var x = await api('bayar_ok', { id: p.id }, 'admin'); if (x.ok) render(); } } }, 'Transfer sudah masuk'));
+      if (p.status === 'cari_driver') { var sel = el('select', { style: 'width:auto' }); opt.forEach(function (d) { sel.append(el('option', { value: d.id }, d.nama + ' (' + d.status + ')')); }); act.append(sel, el('button', { class: 's', on: { click: async function () { var x = await api('assign', { id: p.id, driver_id: sel.value }, 'admin'); if (x.perlu_konfirmasi && confirm('Jarak ' + x.jarak_km + ' km, lebih jauh dari batas. Tetap tugaskan?')) x = await api('assign', { id: p.id, driver_id: sel.value, setuju_jauh: true }, 'admin'); if (x.ok) render(); } } }, 'Tugaskan')); }
+      if (p.status !== 'selesai' && p.status !== 'batal') act.append(el('button', { class: 'o s', on: { click: async function () { var a = prompt('Alasan pembatalan?'); if (a) { var x = await api('batal', { id: p.id, alasan: a }, 'admin'); if (x.ok) render(); } } } }, 'Batalkan')); c.append(act); app.append(c); }); }
+  else if (T === 'sos') { r = await api('sos', {}, 'admin'); if (!r.ok) return; if (!r.sos.length) app.append(el('div', { class: 'card mut' }, 'Tidak ada SOS aktif.')); r.sos.forEach(function (s) { app.append(el('div', { class: 'warn' }, el('b', {}, 'SOS: ' + (s.driver || '-')), el('div', {}, 'WA ', s.wa || '-', ' · ', s.pesanan_id || ''), s.lat != null ? el('a', { href: 'https://maps.google.com/?q=' + s.lat + ',' + s.lng, target: '_blank', rel: 'noopener' }, 'Buka lokasi di peta') : '', el('div', {}, el('button', { class: 's', on: { click: async function () { await api('sos_tangani', { id: s.id, selesai: true }, 'admin'); render(); } } }, 'Tandai selesai')))); }); S.timers.push(setInterval(render, 15000)); }
+  else if (T === 'toko') { r = await api('toko_list', {}, 'admin'); if (!r.ok) return; r.toko.forEach(function (t) { var c = el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { class: 'sp' }, t.nama + (t.uji ? ' (uji)' : '')), t.jarak_pusat_km > 15 ? el('span', { class: 'pill w' }, t.jarak_pusat_km + ' km dari pusat') : el('span', { class: 'pill n' }, (t.jarak_pusat_km == null ? '?' : t.jarak_pusat_km) + ' km')), el('div', { class: 'mut' }, (t.terverifikasi ? 'Lokasi terverifikasi' : 'Lokasi belum diverifikasi') + (t.pin_ada ? '' : ' · PIN belum ada'))); var act = el('div', { class: 'row' });
+    if (t.diajukan) act.append(el('span', { class: 'pill w' }, 'Titik baru diajukan (' + t.diajukan.jarak_dari_pusat_km + ' km)'), el('button', { class: 's', on: { click: async function () { await api('toko_lokasi', { toko_id: t.id, setuju: true }, 'admin'); render(); } } }, 'Setujui'), el('button', { class: 'o s', on: { click: async function () { await api('toko_lokasi', { toko_id: t.id, setuju: false }, 'admin'); render(); } } }, 'Tolak'));
+    else if (!t.terverifikasi && t.lat != null) act.append(el('button', { class: 'o s', on: { click: async function () { await api('toko_lokasi', { toko_id: t.id, setuju: true }, 'admin'); render(); } } }, 'Terima titik saat ini'));
+    act.append(pinBtn('toko', t.id)); c.append(act); app.append(c); }); }
+  else if (T === 'driver') { r = await api('driver_list', {}, 'admin'); if (!r.ok) return; var nf = el('div', { class: 'card' }, el('h3', {}, 'Tambah driver'), el('input', { id: 'dn', placeholder: 'Nama' }), el('input', { id: 'dw', placeholder: 'WhatsApp' }), el('input', { id: 'dp', placeholder: 'Plat' }), el('button', { class: 's', on: { click: async function () { var x = await api('driver_simpan', { nama: document.getElementById('dn').value, wa: document.getElementById('dw').value, plat: document.getElementById('dp').value }, 'admin'); if (x.ok) { toast('Driver dibuat: ' + x.id + '. Atur PIN-nya.'); render(); } } } }, 'Simpan')); app.append(nf);
+    r.driver.forEach(function (d) { app.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { class: 'sp' }, d.nama), el('span', { class: 'pill n' }, d.status), d.rating ? el('span', { class: 'pill' }, '★ ' + d.rating) : ''), el('div', { class: 'mut' }, d.wa + ' · ' + (d.plat || '') + (d.pin_ada ? '' : ' · PIN belum ada')), pinBtn('driver', d.id))); }); }
+  else if (T === 'setoran') { r = await api('setoran', {}, 'admin'); if (!r.ok) return; var tb = el('table', {}, el('tr', {}, el('th', {}, 'Toko'), el('th', {}, 'Order'), el('th', {}, 'Bersih'), el('th', {}, 'Komisi'), el('th', {}))); r.setoran.forEach(function (s) { if (!s.order_belum) return; tb.append(el('tr', {}, el('td', {}, s.nama), el('td', {}, s.order_belum), el('td', {}, rp(s.bersih_belum)), el('td', {}, rp(s.komisi_belum)), el('td', {}, el('button', { class: 's', on: { click: async function () { if (confirm('Tandai setoran ' + s.nama + ' lunas?')) { await api('setoran_lunas', { toko_id: s.toko_id }, 'admin'); render(); } } } }, 'Lunas')))); }); app.append(el('div', { class: 'card' }, el('h3', {}, 'Setoran belum dibayar'), tb)); }
+  else if (T === 'promo') { var f2 = el('div', { class: 'card' }, el('h3', {}, 'Buat / ubah kode promo'), el('input', { id: 'pk', placeholder: 'Kode (mis. AWUUBARU)' }), el('select', { id: 'pj' }, el('option', { value: 'nominal' }, 'Potongan Rp'), el('option', { value: 'persen' }, 'Potongan %'), el('option', { value: 'ongkir' }, 'Potongan ongkir')), el('input', { id: 'pn', placeholder: 'Nilai', inputmode: 'numeric' }), el('input', { id: 'pm', placeholder: 'Belanja minimal (opsional)', inputmode: 'numeric' }), el('button', { class: 's', on: { click: async function () { var x = await api('promo_simpan', { kode: document.getElementById('pk').value, jenis: document.getElementById('pj').value, nilai: Number(document.getElementById('pn').value), min_belanja: Number(document.getElementById('pm').value || 0) }, 'admin'); if (x.ok) toast('Promo disimpan.'); } } }, 'Simpan')); app.append(f2); }
+  else if (T === 'log') { r = await api('log', {}, 'admin'); if (!r.ok) return; var lt = el('table', {}, el('tr', {}, el('th', {}, 'Waktu'), el('th', {}, 'Aktor'), el('th', {}, 'Aksi'), el('th', {}, 'Rincian'))); r.log.forEach(function (l) { lt.append(el('tr', {}, el('td', {}, new Date(l.waktu).toLocaleString('id-ID')), el('td', {}, (l.aktor_peran || '') + ':' + (l.aktor_ref || '')), el('td', {}, l.aksi), el('td', {}, (l.pesanan_id || '') + ' ' + (l.baru || '')))); }); app.append(el('div', { class: 'card' }, lt)); }
+}
+function pinBtn(peran, id) { return el('button', { class: 'o s', on: { click: async function () { var p = prompt('PIN baru untuk ' + id + ' (4-8 angka). Semua perangkat lamanya akan keluar.'); if (!p) return; var x = await api('set_pin', { peran: peran, id: id, pin: p }, 'admin'); if (x.ok) toast('PIN diatur.'); } } }, 'Atur PIN'); }
+function setupKunci(){var a=document.getElementById('app');document.getElementById('tabs').replaceChildren();var k=el('input',{placeholder:'sb_publishable_...'}),f2=el('input',{placeholder:'https://script.google.com/macros/s/.../exec'});
+ a.append(el('div',{class:'card'},el('h2',{},'Pengaturan awal'),el('div',{class:'mut'},'Tempel kunci PUBLISHABLE dari Supabase (Settings \u2192 API Keys). Jangan tempel kunci secret. Kunci publishable memang boleh terlihat publik; keamanan ada di server.'),k,el('label',{},'Alamat web app Apps Script untuk foto bukti (boleh dikosongkan dulu, berakhiran /exec)'),f2,el('button',{on:{click:function(){var fv=f2.value.trim();if(fv&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(fv))return toast('Alamat Apps Script tidak valid.');try{if(fv)localStorage.setItem('awg_foto',fv)}catch(e){}CFG.FOTO=fv;var v=k.value.trim();if(/secret|service_role/i.test(v)||v.split('.').length===3&&/service/i.test(atob(v.split('.')[1]||'')))return toast('Itu kunci rahasia! Jangan dipakai di sini.');if(v.length<20)return toast('Kunci tidak valid.');try{localStorage.setItem('awg_key',v)}catch(e){}CFG.KEY=v;render()}}},'Simpan')));}
+if(!CFG.KEY) setupKunci(); else render();
+</script></body></html>
