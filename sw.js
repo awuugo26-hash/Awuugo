@@ -1,5 +1,5 @@
 // Awuu.Go service worker: simpan tampilan untuk dibuka cepat. Data pesanan selalu diambil langsung dari server.
-const CACHE = 'awuugo-v1';
+const CACHE = 'awuugo-v2';
 const FILES = ['./', './index.html', './kunci.js', './manifest.json', './ikon-192.png', './ikon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES).catch(() => {}))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x))))); self.clients.claim(); });
